@@ -1,0 +1,62 @@
+# Publishes @rekogni/cli to npm when a cli-v<version> tag is pushed, e.g.:
+#
+#   git tag cli-v0.1.4 origin/main && git push origin cli-v0.1.4
+#
+# The tag must match cli/package.json's version and point at a commit on main, so only reviewed code is published.
+# The job runs in the "npm" GitHub environment; restrict that environment's deployments to cli-v* tags.
+#
+# Sign-in to npm: trusted publishing (npmjs.com > @rekogni/cli > Settings > Trusted publisher: GitHub Actions,
+# Rekogni-AI / rekogni-agents, workflow cli-publish.yml, environment npm). No token is stored anywhere. Until that is
+# set up, an NPM_TOKEN secret in the "npm" environment works instead; delete it once trusted publishing works.
+
+name: Publish CLI
+
+on:
+  push:
+    tags: ['cli-v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cli-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write # trusted publishing and npm provenance
+    defaults:
+      run:
+        working-directory: cli
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # to check the tag is on main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: Use an npm that supports trusted publishing (11.5.1 or later)
+        run: npm install -g npm@11
+      - name: Check the tag matches the package version and is on main
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [ "$GITHUB_REF_NAME" != "cli-v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match cli/package.json version $version (expected cli-v$version)"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::Tag $GITHUB_REF_NAME points at a commit that is not on main"
+            exit 1
+          fi
+      - run: npm ci --ignore-scripts # nothing needs them; this job can mint npm publish credentials
+      - run: npm test
+      - run: npm publish --access public --provenance
+        env:
+          # Empty with trusted publishing; only the fallback token, if one is set, is used.
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
