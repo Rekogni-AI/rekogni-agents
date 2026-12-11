@@ -86,7 +86,7 @@ export async function startFakeRekogni({ email = 'dev@rekogni.test' } = {}) {
     if (url.pathname === '/.well-known/oauth-authorization-server/auth/v1') {
       return json(res, 200, {
         issuer,
-        authorization_endpoint: `${issuer}/oauth/authorize`,
+        authorization_endpoint: state.authorizationEndpoint ?? `${issuer}/oauth/authorize`,
         token_endpoint: `${issuer}/oauth/token`,
         registration_endpoint: `${issuer}/oauth/clients/register`,
         response_types_supported: ['code'],

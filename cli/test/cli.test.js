@@ -13,6 +13,7 @@ beforeEach(() => {
   rekogni.state.calls.length = 0;
   rekogni.state.forbidden = false;
   rekogni.state.deny = false;
+  rekogni.state.authorizationEndpoint = undefined;
 });
 
 // Runs the CLI against the fake server; returns its exit code and what it printed.
@@ -50,6 +51,18 @@ describe('rekogni auth', () => {
     assert.ok(store.data.tokens.access_token);
     assert.ok(store.data.tokens.refresh_token);
     assert.ok(store.data.clientInformation.client_id);
+  });
+
+  it('login never hands the browser opener anything but a web page', async () => {
+    for (const endpoint of ['file:///C:/Windows/System32/calc.exe', 'http://app.rekogni.ai/oauth/authorize']) {
+      rekogni.state.authorizationEndpoint = endpoint;
+      const { code, err, browser, store } = await cli(['auth', 'login']);
+
+      assert.equal(code, 1);
+      assert.equal(browser.opened.length, 0);
+      assert.match(err, /not a secure web page/);
+      assert.equal(store.data, null);
+    }
   });
 
   it('a cancelled login says so and keeps the earlier sign-in', async () => {

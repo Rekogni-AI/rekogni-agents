@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { auth } from '@modelcontextprotocol/sdk/client/auth.js';
+import { isSecureUrl } from './config.js';
 import { CliError, NotSignedInError } from './errors.js';
 
 const LOGIN_TIMEOUT_MS = 5 * 60 * 1000;
@@ -185,6 +186,12 @@ export async function login({ server, openBrowser = openInBrowser, print, timeou
     const provider = new RekogniAuthProvider({
       redirectUrl: callback.redirectUrl,
       openBrowser: (url) => {
+        // The sign-in page's address comes from the server's OAuth metadata. Handed to the OS opener (rundll32 on
+        // Windows, open on macOS, xdg-open on Linux), a file: or app: address would start a program, so only a web
+        // page is opened.
+        if (!isSecureUrl(new URL(url))) {
+          throw new CliError(`Rekogni sent a sign-in address that is not a secure web page: ${url}`);
+        }
         callback.expect(provider.expectedState);
         print(`Opening your browser to sign in to Rekogni. If it doesn't open, go to:\n${url}\n`);
         openBrowser(String(url));
