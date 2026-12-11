@@ -5,9 +5,13 @@
 # The tag must match cli/package.json's version and point at a commit on main, so only reviewed code is published.
 # The job runs in the "npm" GitHub environment; restrict that environment's deployments to cli-v* tags.
 #
+# The run stages the version (npm staged publishing); it goes live only when a maintainer approves it with 2FA, on
+# the package's page on npmjs.com or with `npm stage list @rekogni/cli` then `npm stage approve <stage-id>`.
+#
 # Sign-in to npm: trusted publishing (npmjs.com > @rekogni/cli > Settings > Trusted publisher: GitHub Actions,
-# Rekogni-AI / rekogni-agents, workflow cli-publish.yml, environment npm). No token is stored anywhere. Until that is
-# set up, an NPM_TOKEN secret in the "npm" environment works instead; delete it once trusted publishing works.
+# Rekogni-AI / rekogni-agents, workflow cli-publish.yml, environment npm, permission "npm stage publish"). No token is
+# stored anywhere. Until that is set up, an NPM_TOKEN secret in the "npm" environment works instead; delete it once
+# trusted publishing works.
 
 name: Publish CLI
 
@@ -41,7 +45,7 @@ jobs:
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
-      - name: Use an npm that supports trusted publishing (11.5.1 or later)
+      - name: Use an npm that supports trusted publishing and staged publishing
         run: npm install -g npm@11
       - name: Check the tag matches the package version and is on main
         run: |
@@ -56,7 +60,8 @@ jobs:
           fi
       - run: npm ci --ignore-scripts # nothing needs them; this job can mint npm publish credentials
       - run: npm test
-      - run: npm publish --access public --provenance
+      - name: Stage the release on npm (a maintainer approves it with 2FA)
+        run: npm stage publish --access public --provenance
         env:
           # Empty with trusted publishing; only the fallback token, if one is set, is used.
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
